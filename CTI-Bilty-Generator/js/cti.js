@@ -19,16 +19,19 @@ function saveBiltyToGoogleSheets(action) {
             return;
         }
 
-        const getFieldValue = (id) => {
+                const getFieldValue = (id) => {
 
             const element =
                 document.getElementById(id);
 
-            return element
-                ? element.value.trim()
-                : "";
+            if (!element) return "";
+
+            return element.isContentEditable
+                ? element.innerText.trim()
+                : element.value.trim();
 
         };
+
 
 
         const data = {
@@ -373,11 +376,38 @@ document.addEventListener("DOMContentLoaded", () => {
         setText("outConsigneeAddr", getValue("inConsigneeAddr"));
         setText("outConsigneeGST", getValue("inConsigneeGST"));
 
-        setText("outPkg", getValue("inPkg"));
-document.getElementById("outNature").innerHTML = getValue("inNature").replaceAll("\n", "<br>");
+                setText("outPkg", getValue("inPkg"));
+
+        const natureInput = $("inNature");
+        const natureOutput = $("outNature");
+        if (natureInput && natureOutput) {
+            natureOutput.innerHTML = natureInput.innerHTML;
+        }
 
         setText("outChargeWeight", getValue("inChargeWeight"));
-        setText("outTbb", getValue("inTbb"));
+
+        // TBB Tick / Untick + Auto-fill Freight Rs. and P.
+        const tbbTick = $("inTbbTick");
+        const rawTbb = getValue("inTbb").trim();
+        const cleanNumeric = rawTbb.replace(/,/g, "");
+        const isNumber = /^\d+(\.\d{1,2})?$/.test(cleanNumeric);
+
+        let tbbDisplay = tbbTick && tbbTick.checked ? "✔️" : "";
+
+        if (isNumber) {
+            const [rsPart, pPart = "00"] = rawTbb.split(".");
+            setText("outFreightRs", rsPart);
+            setText("outFreightP", pPart.padEnd(2, "0"));
+        } else {
+            setText("outFreightRs", "");
+            setText("outFreightP", "");
+            if (rawTbb) {
+                tbbDisplay = tbbDisplay ? `${tbbDisplay} ${rawTbb}` : rawTbb;
+            }
+        }
+
+        setText("outTbb", tbbDisplay);
+
         setText("outSCharge", getValue("inSCharge"));
         setText("outStChargeRs", getValue("inStChargeRs"));
         setText("outStChargeP", getValue("inStChargeP"));
@@ -422,11 +452,35 @@ document.getElementById("outNature").innerHTML = getValue("inNature").replaceAll
             input.addEventListener("change", updateBilty);
         });
 
-    document
-        .querySelectorAll(".gst-options input")
-        .forEach((input) => {
-            input.addEventListener("change", updateBilty);
+        const tbbTickInput = $("inTbbTick");
+    if (tbbTickInput) {
+        tbbTickInput.addEventListener("change", updateBilty);
+    }
+
+    const natureEditor = $("inNature");
+    const btnUnderlineNature = $("btnUnderlineNature");
+
+    if (natureEditor) {
+        natureEditor.addEventListener("input", updateBilty);
+
+        // Paste as plain text so external formatting doesn't break the bilty
+        natureEditor.addEventListener("paste", (e) => {
+            e.preventDefault();
+            const text = (e.clipboardData || window.clipboardData).getData("text/plain");
+            document.execCommand("insertText", false, text);
+            updateBilty();
         });
+    }
+
+    if (btnUnderlineNature && natureEditor) {
+        btnUnderlineNature.addEventListener("mousedown", (e) => {
+            e.preventDefault(); // Keeps your selected text highlighted
+            natureEditor.focus();
+            document.execCommand("underline", false, null);
+            updateBilty();
+        });
+    }
+
 
 
    /* =====================================================
@@ -713,11 +767,13 @@ if (btnShare) {
             return;
         }
 
-        document
+                document
             .querySelectorAll(".input-panel input, .input-panel textarea")
             .forEach((input) => {
 
-                if (input.type === "checkbox") {
+                if (input.id === "inTbbTick") {
+                    input.checked = true;
+                } else if (input.type === "checkbox") {
                     input.checked = false;
                 } else if (input.id === "inPdfName") {
                     input.value = "CTI Bilty";
@@ -725,6 +781,12 @@ if (btnShare) {
                     input.value = "";
                 }
             });
+
+        const natureBox = $("inNature");
+        if (natureBox) {
+            natureBox.innerHTML = "";
+        }
+
 
         document
             .querySelectorAll(".input-box[data-field]")
